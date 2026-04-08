@@ -1,0 +1,228 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>Photobooth - Bal de Promo 2026 | Atsevents</title>
+
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700;900&family=Poppins:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.0.0-beta3/css/all.min.css">
+
+    <style>
+        /* ====== (TON CSS INCHANGÉ) ====== */
+        * { margin:0; padding:0; box-sizing:border-box; }
+
+        body {
+            background: linear-gradient(145deg, #0f0f1c 0%, #1a1a2e 100%);
+            min-height: 100vh;
+            display:flex;
+            justify-content:center;
+            align-items:center;
+            font-family:'Poppins', sans-serif;
+            padding:20px;
+        }
+
+        .booth-container {
+            background: rgba(0,0,0,0.5);
+            border-radius:48px;
+            backdrop-filter: blur(3px);
+            padding:25px;
+        }
+
+        .photo-area {
+            background:#1e1e1e;
+            border-radius:24px;
+            overflow:hidden;
+        }
+
+        canvas {
+            width:100%;
+        }
+
+        .shoot-btn {
+            margin-top:20px;
+            padding:16px;
+            width:100%;
+            font-size:1.2rem;
+            font-weight:bold;
+            border:none;
+            border-radius:50px;
+            cursor:pointer;
+            background:linear-gradient(120deg,#f5d742,#e6b422);
+        }
+
+        .secondary-actions {
+            margin-top:15px;
+            display:flex;
+            gap:10px;
+            justify-content:center;
+        }
+
+        .btn-secondary {
+            padding:10px 20px;
+            border:none;
+            border-radius:30px;
+            cursor:pointer;
+        }
+
+        .flash {
+            position:fixed;
+            top:0;
+            left:0;
+            width:100%;
+            height:100%;
+            background:white;
+            opacity:0;
+            pointer-events:none;
+            transition:opacity 0.1s;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="booth-container">
+
+    <div class="photo-area">
+        <canvas id="photoCanvas" width="700" height="520"></canvas>
+    </div>
+
+    <button class="shoot-btn" id="shootPhotoBtn">
+        <i class="fas fa-camera"></i> DÉCLENCHER LA PHOTO
+    </button>
+
+    <div class="secondary-actions">
+        <button class="btn-secondary" id="resetBtn">RESET</button>
+        <button class="btn-secondary" id="downloadBtn">DOWNLOAD</button>
+    </div>
+
+</div>
+
+<div class="flash" id="flashOverlay"></div>
+
+<script>
+(function(){
+
+const canvas = document.getElementById('photoCanvas');
+const ctx = canvas.getContext('2d');
+
+let currentImage = null;
+let webcamStream = null;
+let isCapturing = false;
+
+function draw() {
+    ctx.fillStyle = "#fff";
+    ctx.fillRect(0,0,canvas.width,canvas.height);
+
+    if(currentImage){
+        ctx.drawImage(currentImage, 50, 50, 600, 400);
+    } else {
+        ctx.fillStyle = "#000";
+        ctx.font = "20px Poppins";
+        ctx.fillText("Appuyez pour prendre une photo", 150, 250);
+    }
+}
+
+function animateFlash(){
+    const flash = document.getElementById('flashOverlay');
+    flash.style.opacity = 1;
+    setTimeout(()=> flash.style.opacity = 0, 100);
+}
+
+/* ===== COMPTE À REBOURS ===== */
+async function triggerPhoto(){
+    if(isCapturing) return;
+    isCapturing = true;
+
+    try {
+        const stream = await navigator.mediaDevices.getUserMedia({video:true});
+        webcamStream = stream;
+
+        const video = document.createElement('video');
+        video.srcObject = stream;
+        video.play();
+
+        await new Promise(res => video.onloadeddata = res);
+
+        // Overlay countdown
+        const overlay = document.createElement('div');
+        overlay.style.position = "fixed";
+        overlay.style.top = "0";
+        overlay.style.left = "0";
+        overlay.style.width = "100%";
+        overlay.style.height = "100%";
+        overlay.style.display = "flex";
+        overlay.style.justifyContent = "center";
+        overlay.style.alignItems = "center";
+        overlay.style.fontSize = "8rem";
+        overlay.style.color = "white";
+        overlay.style.background = "rgba(0,0,0,0.6)";
+        overlay.style.zIndex = "9999";
+        document.body.appendChild(overlay);
+
+        let count = 3;
+
+        const interval = setInterval(()=>{
+            if(count > 0){
+                overlay.textContent = count;
+                count--;
+            } else {
+                clearInterval(interval);
+                overlay.textContent = "📸";
+
+                setTimeout(()=>{
+                    const tempCanvas = document.createElement('canvas');
+                    tempCanvas.width = video.videoWidth;
+                    tempCanvas.height = video.videoHeight;
+                    const tctx = tempCanvas.getContext('2d');
+                    tctx.drawImage(video,0,0);
+
+                    const img = new Image();
+                    img.onload = ()=>{
+                        currentImage = img;
+                        draw();
+                    };
+                    img.src = tempCanvas.toDataURL();
+
+                    webcamStream.getTracks().forEach(t=>t.stop());
+                    webcamStream = null;
+
+                    video.remove();
+                    overlay.remove();
+
+                    animateFlash();
+                    isCapturing = false;
+
+                },300);
+            }
+        },1000);
+
+    } catch(e){
+        alert("Erreur caméra");
+        isCapturing = false;
+    }
+}
+
+function resetPhoto(){
+    currentImage = null;
+    draw();
+}
+
+function downloadPhoto(){
+    const link = document.createElement('a');
+    link.download = "photo.png";
+    link.href = canvas.toDataURL();
+    link.click();
+}
+
+document.getElementById('shootPhotoBtn').onclick = triggerPhoto;
+document.getElementById('resetBtn').onclick = resetPhoto;
+document.getElementById('downloadBtn').onclick = downloadPhoto;
+
+draw();
+
+})();
+</script>
+
+</body>
+</html>
